@@ -1,0 +1,50 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>URL Shortener</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+    <div class="container">
+        <h1>URL Shortener</h1>
+        <p>Make your long URLs short and shareable.</p>
+
+        <form id="shorten-form">
+            <label for="original-url">Enter your URL</label>
+            <input
+                type="url"
+                id="original-url"
+                placeholder="https://example.com"
+                required
+            >
+
+            <label for="custom-alias">Custom alias (optional)</label>
+            <input
+                type="text"
+                id="custom-alias"
+                placeholder="my-link"
+            >
+
+            <button type="submit" id="submit-button">
+                Shorten URL
+            </button>
+        </form>
+
+        <div id="result" class="result hidden">
+            <p>Your shortened URL:</p>
+            <div class="result-row">
+                <a id="short-url" href="#" target="_blank"></a>
+                <button id="copy-button" type="button">Copy</button>
+            </div>
+        </div>
+
+        <p id="message"></p>
+    </div>
+
+    <script src="/static/script.js"></script>
+</body>
+</html>
