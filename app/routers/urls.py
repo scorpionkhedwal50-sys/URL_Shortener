@@ -1,7 +1,10 @@
 
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
+from fastapi import HTTPException
+from fastapi.responses import RedirectResponse
 
+from app.models import URL
 from app.database import get_db
 from app.schemas import URLCreate
 from app.services.url_service import create_short_url
@@ -29,3 +32,34 @@ def shorten_url(
         "short_url": f"{base_url}/{new_url.short_code}",
         "is_custom": new_url.is_custom
     }
+
+
+@router.get("/{short_code}")
+def redirect_url(
+    short_code: str,
+    db: Session = Depends(get_db)
+):
+    # Exact match first (Base62 is case-sensitive)
+    url = db.query(URL).filter(
+        URL.short_code == short_code
+    ).first()
+
+    # Case-insensitive custom alias lookup
+    if not url:
+        url = db.query(URL).filter(
+            URL.custom_alias_key == short_code.lower()
+        ).first()
+
+    if not url:
+        raise HTTPException(
+            status_code=404,
+            detail="Short URL not found."
+        )
+
+    url.clicks += 1
+    db.commit()
+
+    return RedirectResponse(
+        url=url.original_url,
+        status_code=302
+    )
