@@ -6,7 +6,7 @@ from app.database import get_db
 from app.models import User
 from app.schemas import UserCreate, UserResponse,UserLogin
 from app.core.security import hash_password, verify_password
-from app.core.token import craete_access_token
+from app.core.token import create_access_token
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 
@@ -54,7 +54,7 @@ def login_user(payload: UserLogin, db: Session = Depends(get_db)):
             headers={"WWW-Authnticate": "Bearer"}
         )
     
-    access_token = craete_access_token({"sub": str(user.id)})
+    access_token = create_access_token({"sub": str(user.id)})
     
     return {
         "access_token": access_token,

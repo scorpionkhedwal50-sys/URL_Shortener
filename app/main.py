@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.database import engine, Base
-from app.routers import urls, stats, auth, users
+from app.routers import urls, stats, auth, users, admin
 
 Base.metadata.create_all(bind=engine)
 
@@ -32,3 +32,4 @@ app.include_router(stats.router)
 app.include_router(urls.router)
 app.include_router(auth.router)
 app.include_router(users.router)
+app.include_router(admin.router)
