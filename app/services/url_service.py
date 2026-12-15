@@ -3,13 +3,14 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
+from datetime import datetime
+
 from fastapi import HTTPException
 
 from app.models import URL, CodeCounter, User
 from app.utils import encode_base62, normalize_alias
 
-
-def create_short_url(original_url: str, custom_alias: str | None, db: Session, user: User | None = None):
+def create_short_url(original_url: str, custom_alias: str | None, db: Session, user: User | None = None, expires_at: datetime | None = None):
     try:
         if custom_alias:
             try:
@@ -32,7 +33,8 @@ def create_short_url(original_url: str, custom_alias: str | None, db: Session, u
                 short_code=alias,
                 custom_alias_key=alias,
                 is_custom=True,
-                user_id = user.id if user else None
+                user_id = user.id if user else None,
+                expires_at = expires_at
             )
 
         else:
@@ -57,7 +59,8 @@ def create_short_url(original_url: str, custom_alias: str | None, db: Session, u
                 short_code=code,
                 custom_alias_key=None,
                 is_custom=False,
-                user_id= user.id if user else None
+                user_id= user.id if user else None,
+                expires_at = expires_at
             )
 
         db.add(new_url)

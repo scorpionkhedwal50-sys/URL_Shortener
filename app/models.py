@@ -15,6 +15,8 @@ class User(Base):
         server_default=func.now()
     )
     
+    role = Column(String(20), nullable=False, default="user", server_default="user")
+    
     urls = relationship(
         "URL",
         back_populates="user"
@@ -48,7 +50,9 @@ class URL(Base):
     clicks = Column(Integer, default=0, server_default=text("0"), nullable=False)
     
     is_custom = Column(Boolean, default=False, server_default=text("0"), nullable=False)
-    
+
+    expires_at = Column(DateTime(timezone=True), nullable=True)
+        
     user = relationship(
         "User",
         back_populates="urls"

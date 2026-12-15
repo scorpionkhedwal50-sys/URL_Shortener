@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 from fastapi import HTTPException
 from fastapi.responses import RedirectResponse
+from datetime import datetime, timezone
 
 from app.models import URL, User
 from app.database import get_db
@@ -24,7 +25,8 @@ def shorten_url(
         original_url=str(payload.original_url),
         custom_alias=payload.custom_alias,
         db=db,
-        user=current_user
+        user=current_user,
+        expires_at=payload.expires_at
     )
 
     base_url = str(request.base_url).rstrip("/")
@@ -35,6 +37,7 @@ def shorten_url(
         "short_url": f"{base_url}/{new_url.short_code}",
         "is_custom": new_url.is_custom
     }
+
 
 
 @router.get("/{short_code}")
@@ -59,6 +62,21 @@ def redirect_url(
             detail="Short URL not found."
         )
 
+    # Check expiration
+    if url.expires_at is not None:
+        expiration = url.expires_at
+
+        # SQLite may return a naive datetime
+        if expiration.tzinfo is None:
+            expiration = expiration.replace(tzinfo=timezone.utc)
+
+        if datetime.now(timezone.utc) >= expiration:
+            raise HTTPException(
+                status_code=410,
+                detail="This short URL has expired."
+            )
+
+    # Increment clicks only for active URLs
     url.clicks += 1
     db.commit()
 
