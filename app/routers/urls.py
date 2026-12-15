@@ -4,10 +4,11 @@ from sqlalchemy.orm import Session
 from fastapi import HTTPException
 from fastapi.responses import RedirectResponse
 
-from app.models import URL
+from app.models import URL, User
 from app.database import get_db
 from app.schemas import URLCreate
 from app.services.url_service import create_short_url
+from app.core.dependencies import get_optional_current_user
 
 router = APIRouter()
 
@@ -16,12 +17,14 @@ router = APIRouter()
 def shorten_url(
     payload: URLCreate,
     request: Request,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User | None = Depends(get_optional_current_user)
 ):
     new_url = create_short_url(
         original_url=str(payload.original_url),
         custom_alias=payload.custom_alias,
-        db=db
+        db=db,
+        user=current_user
     )
 
     base_url = str(request.base_url).rstrip("/")

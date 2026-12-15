@@ -5,11 +5,11 @@ from sqlalchemy.exc import IntegrityError
 
 from fastapi import HTTPException
 
-from app.models import URL, CodeCounter
+from app.models import URL, CodeCounter, User
 from app.utils import encode_base62, normalize_alias
 
 
-def create_short_url(original_url: str, custom_alias: str | None, db: Session):
+def create_short_url(original_url: str, custom_alias: str | None, db: Session, user: User | None = None):
     try:
         if custom_alias:
             try:
@@ -31,7 +31,8 @@ def create_short_url(original_url: str, custom_alias: str | None, db: Session):
                 original_url=original_url,
                 short_code=alias,
                 custom_alias_key=alias,
-                is_custom=True
+                is_custom=True,
+                user_id = user.id if user else None
             )
 
         else:
@@ -55,7 +56,8 @@ def create_short_url(original_url: str, custom_alias: str | None, db: Session):
                 original_url=original_url,
                 short_code=code,
                 custom_alias_key=None,
-                is_custom=False
+                is_custom=False,
+                user_id= user.id if user else None
             )
 
         db.add(new_url)
