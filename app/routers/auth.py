@@ -2,11 +2,14 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 
+from fastapi import Request
+
 from app.database import get_db
 from app.models import User
 from app.schemas import UserCreate, UserResponse,UserLogin
 from app.core.security import hash_password, verify_password
 from app.core.token import create_access_token
+from app.core.limiter import limiter
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 
@@ -42,22 +45,33 @@ def register_user(payload: UserCreate, db: Session = Depends(get_db)):
     return new_user
 
 @router.post("/login")
-def login_user(payload: UserLogin, db: Session = Depends(get_db)):
-    email=str(payload.email).strip().lower()
-    
-    user = db.query(User).filter(func.lower(User.email)==email).first()
-    
-    if not user or not verify_password(payload.password, user.hashed_password):
+@limiter.limit("5/minute")
+def login_user(
+    request: Request,
+    payload: UserLogin,
+    db: Session = Depends(get_db)
+):
+    email = str(payload.email).strip().lower()
+
+    user = db.query(User).filter(
+        func.lower(User.email) == email
+    ).first()
+
+    if not user or not verify_password(
+        payload.password,
+        user.hashed_password
+    ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
-            headers={"WWW-Authnticate": "Bearer"}
+            headers={"WWW-Authenticate": "Bearer"}
         )
-    
-    access_token = create_access_token({"sub": str(user.id)})
-    
+
+    access_token = create_access_token(
+        {"sub": str(user.id)}
+    )
+
     return {
         "access_token": access_token,
         "token_type": "bearer"
     }
-

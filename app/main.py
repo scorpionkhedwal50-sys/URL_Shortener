@@ -5,12 +5,24 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+
+from app.core.limiter import limiter
 from app.database import engine, Base
 from app.routers import urls, stats, auth, users, admin
+
 
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="URL Shortener API")
+
+app.state.limiter = limiter
+
+app.add_exception_handler(
+    RateLimitExceeded,
+    _rate_limit_exceeded_handler
+)
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent

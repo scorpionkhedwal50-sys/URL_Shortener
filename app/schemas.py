@@ -1,6 +1,6 @@
 from pydantic import BaseModel, HttpUrl, ConfigDict, EmailStr, Field, field_validator
 from typing import Optional
-from datetime import datetime, timezone
+from datetime import datetime, timezone, date
 
 
 class UserCreate(BaseModel):
@@ -53,5 +53,25 @@ class URLStats(BaseModel):
     
 class AliasUpdate(BaseModel):
     custom_alias: str = Field(min_length=3, max_length=50)
-
     
+class DailyURLTrend(BaseModel):
+    date: date
+    count: int
+    
+class URLTrendsResponse(BaseModel):
+    start_date: date
+    end_date: date
+    total_urls_created: int
+    daily_trends: list[DailyURLTrend]
+
+class InactiveUser(BaseModel):
+    user_id: int
+    email: str
+    last_url_created_at: datetime | None
+    total_urls: int
+
+
+class InactiveUsersResponse(BaseModel):
+    inactive_period_days: int
+    total_inactive_users: int
+    inactive_users: list[InactiveUser]
