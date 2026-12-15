@@ -75,3 +75,11 @@ class InactiveUsersResponse(BaseModel):
     inactive_period_days: int
     total_inactive_users: int
     inactive_users: list[InactiveUser]
+    
+class RefreshTokenRequest(BaseModel):
+    refresh_token: str
+    
+
+class PasswordChangeRequest(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=8, max_length=128)

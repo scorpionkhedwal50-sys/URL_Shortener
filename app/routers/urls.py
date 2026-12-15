@@ -1,4 +1,3 @@
-
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 from fastapi import HTTPException
@@ -10,11 +9,13 @@ from app.database import get_db
 from app.schemas import URLCreate
 from app.services.url_service import create_short_url
 from app.core.dependencies import get_optional_current_user
+from app.core.limiter import limiter
 
 router = APIRouter()
 
 
 @router.post("/api/shorten")
+@limiter.limit("10/minute")
 def shorten_url(
     payload: URLCreate,
     request: Request,

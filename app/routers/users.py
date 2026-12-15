@@ -5,11 +5,12 @@ from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy import func, or_
 
-from app.models import User, URL
+from app.models import User, URL, RefreshToken
 from app.schemas import UserResponse, AliasUpdate
 from app.core.dependencies import get_current_user
 from app.database import get_db
 from app.utils import normalize_alias
+from app.core.security import verify_password
 
 
 router = APIRouter(
@@ -18,20 +19,12 @@ router = APIRouter(
 )
 
 
-# --------------------------------------------------
-# GET CURRENT USER PROFILE
-# --------------------------------------------------
-
 @router.get("/me", response_model=UserResponse)
 def get_my_profile(
     current_user: User = Depends(get_current_user)
 ):
     return current_user
 
-
-# --------------------------------------------------
-# GET ALL URLS CREATED BY CURRENT USER
-# --------------------------------------------------
 
 @router.get("/my-urls")
 def get_my_urls(
@@ -48,9 +41,6 @@ def get_my_urls(
     return urls
 
 
-# --------------------------------------------------
-# DELETE A URL
-# --------------------------------------------------
 
 @router.delete(
     "/my-urls/{url_id}",
@@ -78,9 +68,6 @@ def delete_my_url(
     return None
 
 
-# --------------------------------------------------
-# UPDATE CUSTOM ALIAS
-# --------------------------------------------------
 
 @router.patch("/my-urls/{url_id}/alias")
 def update_my_url_alias(
@@ -147,9 +134,6 @@ def update_my_url_alias(
         )
 
 
-# --------------------------------------------------
-# OVERALL USER ANALYTICS
-# --------------------------------------------------
 
 @router.get("/analytics")
 def get_my_analytics(
@@ -188,10 +172,6 @@ def get_my_analytics(
     }
 
 
-# --------------------------------------------------
-# INDIVIDUAL URL ANALYTICS
-# --------------------------------------------------
-
 @router.get("/my-urls/{url_id}/analytics")
 def get_url_analytics(
     url_id: int,
@@ -229,3 +209,40 @@ def get_url_analytics(
         "expires_at": url.expires_at,
         "is_expired": is_expired
     }
+
+
+
+@router.delete("/me")
+def delete_my_account(
+    current_password: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    if not verify_password(
+        current_password,
+        current_user.hashed_password
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Incorrect password"
+        )
+
+    # Preserve URLs but remove their ownership
+    db.query(URL).filter(
+        URL.user_id == current_user.id
+    ).update(
+        {URL.user_id: None},
+        synchronize_session=False
+    )
+
+    # Explicitly delete refresh tokens
+    db.query(RefreshToken).filter(
+        RefreshToken.user_id == current_user.id
+    ).delete(synchronize_session=False)
+
+    # Delete the user
+    db.delete(current_user)
+
+    db.commit()
+
+    return {"message": "Account deleted successfully"}
