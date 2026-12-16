@@ -21,6 +21,9 @@ JWT_AUDIENCE = "url-shortener-api"
 def create_access_token(data: dict) -> str:
     if data.get("type") not in (None, "access"):
         raise ValueError("Invalid access token type")
+    
+    if "ver" not in data:
+        raise ValueError("Token version is required")
 
     to_encode = data.copy()
 
@@ -70,3 +73,5 @@ def hash_refresh_token(token: str) -> str:
 
 def get_refresh_token_expiry():
     return datetime.now(timezone.utc) + timedelta(days=7)
+
+

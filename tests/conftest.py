@@ -1,3 +1,4 @@
+
 import pytest
 
 from sqlalchemy import create_engine
@@ -9,6 +10,15 @@ from fastapi.testclient import TestClient
 from app.database import Base, get_db
 from app.main import app
 from app import models  # Register database models
+from app.core.limiter import limiter
+
+
+# Reset rate-limit storage before and after every test
+@pytest.fixture(autouse=True)
+def reset_rate_limiter():
+    limiter._storage.reset()
+    yield
+    limiter._storage.reset()
 
 
 # Separate in-memory test database

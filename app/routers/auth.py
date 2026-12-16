@@ -15,27 +15,36 @@ from app.core.dependencies import get_current_user
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 
+
 @router.post(
     "/register",
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED
 )
-def register_user(payload: UserCreate, db: Session = Depends(get_db)):
-    email=str(payload.email).strip().lower()
-    
-    existing_user = db.query(User).filter(func.lower(User.email) == email).first()
-    
+@limiter.limit("5/minute")
+def register_user(
+    request: Request,
+    payload: UserCreate,
+    db: Session = Depends(get_db)
+):
+    email = str(payload.email).strip().lower()
+
+    existing_user = db.query(User).filter(
+        func.lower(User.email) == email
+    ).first()
+
     if existing_user:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail = "User already Exists."
+            detail="User already exists."
         )
-    
+
     new_user = User(
-        email = email,
-        hashed_password = hash_password(payload.password)
+        email=email,
+        hashed_password=hash_password(payload.password),
+        role="user"
     )
-    
+
     try:
         db.add(new_user)
         db.commit()
@@ -43,8 +52,9 @@ def register_user(payload: UserCreate, db: Session = Depends(get_db)):
     except Exception:
         db.rollback()
         raise
-    
+
     return new_user
+
 
 @router.post("/login")
 @limiter.limit("5/minute")
@@ -70,7 +80,10 @@ def login_user(
         )
 
     access_token = create_access_token(
-        {"sub": str(user.id)}
+        {
+            "sub": str(user.id),
+            "ver": user.token_version
+        },
     )
     
     refresh_token = create_refresh_token()
@@ -78,7 +91,8 @@ def login_user(
     refresh_token_record = RefreshToken(
         user_id=user.id,
         token_hash=hash_refresh_token(refresh_token),
-        expires_at=get_refresh_token_expiry()
+        expires_at=get_refresh_token_expiry(),
+        token_version=user.token_version
     )
 
     db.add(refresh_token_record)
@@ -91,8 +105,11 @@ def login_user(
     }
     
 
+
 @router.post("/refresh")
+@limiter.limit("10/minute")
 def refresh_access_token(
+    request: Request,
     payload: RefreshTokenRequest,
     db: Session = Depends(get_db)
 ):
@@ -112,13 +129,20 @@ def refresh_access_token(
 
     # Detect reuse of an already revoked token.
     if stored_token.revoked_at is not None:
-        db.query(RefreshToken).filter(
-            RefreshToken.user_id == stored_token.user_id,
-            RefreshToken.revoked_at.is_(None)
-        ).update(
-            {"revoked_at": now},
-            synchronize_session=False
-        )
+        user = db.query(User).filter(
+            User.id == stored_token.user_id
+        ).first()
+
+        if user:
+            user.token_version += 1
+
+            db.query(RefreshToken).filter(
+                RefreshToken.user_id == user.id,
+                RefreshToken.revoked_at.is_(None)
+            ).update(
+                {"revoked_at": now},
+                synchronize_session=False
+            )
 
         db.commit()
 
@@ -148,6 +172,13 @@ def refresh_access_token(
             detail="User not found"
         )
 
+    # Validate the token version.
+    if stored_token.token_version != user.token_version:
+        raise HTTPException(
+            status_code=401,
+            detail="Refresh token is no longer valid. Please log in again."
+        )
+
     # Atomically claim the refresh token.
     result = db.execute(
         update(RefreshToken)
@@ -160,8 +191,10 @@ def refresh_access_token(
 
     # Another request already claimed this token.
     if result.rowcount == 0:
+        user.token_version += 1
+
         db.query(RefreshToken).filter(
-            RefreshToken.user_id == stored_token.user_id,
+            RefreshToken.user_id == user.id,
             RefreshToken.revoked_at.is_(None)
         ).update(
             {"revoked_at": now},
@@ -181,14 +214,16 @@ def refresh_access_token(
     new_record = RefreshToken(
         user_id=user.id,
         token_hash=hash_refresh_token(new_refresh_token),
-        expires_at=get_refresh_token_expiry()
+        expires_at=get_refresh_token_expiry(),
+        token_version=user.token_version
     )
 
     db.add(new_record)
 
-    access_token = create_access_token(
-        {"sub": str(user.id)}
-    )
+    access_token = create_access_token({
+        "sub": str(user.id),
+        "ver": user.token_version
+    })
 
     db.commit()
 
@@ -197,7 +232,10 @@ def refresh_access_token(
         "refresh_token": new_refresh_token,
         "token_type": "bearer"
     }
+
     
+
+
 
 @router.post("/logout")
 def logout_user(
@@ -216,11 +254,42 @@ def logout_user(
             detail="Invalid refresh token"
         )
 
-    if stored_token.revoked_at is None:
-        stored_token.revoked_at = datetime.now(timezone.utc)
-        db.commit()
+    # Repeated logout requests should not change anything.
+    if stored_token.revoked_at is not None:
+        return {
+            "message": "Successfully logged out"
+        }
 
-    return {"message": "Successfully logged out"}
+    user = db.query(User).filter(
+        User.id == stored_token.user_id
+    ).first()
+
+    if not user:
+        raise HTTPException(
+            status_code=401,
+            detail="User not found"
+        )
+
+    # Invalidate all existing access tokens.
+    user.token_version += 1
+
+    # Revoke all active refresh tokens.
+    now = datetime.now(timezone.utc)
+
+    db.query(RefreshToken).filter(
+        RefreshToken.user_id == user.id,
+        RefreshToken.revoked_at.is_(None)
+    ).update(
+        {"revoked_at": now},
+        synchronize_session=False
+    )
+
+    db.commit()
+
+    return {
+        "message": "Successfully logged out from all devices"
+    }
+
 
 
 @router.post("/change-password")
@@ -229,7 +298,6 @@ def change_password(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-
     if not verify_password(
         payload.current_password,
         current_user.hashed_password
@@ -248,10 +316,15 @@ def change_password(
             detail="New password must be different"
         )
 
+    # Update password
     current_user.hashed_password = hash_password(
         payload.new_password
     )
 
+    # Invalidate all previously issued access tokens
+    current_user.token_version += 1
+
+    # Revoke all active refresh tokens
     now = datetime.now(timezone.utc)
 
     db.query(RefreshToken).filter(
@@ -264,4 +337,7 @@ def change_password(
 
     db.commit()
 
-    return {"message": "Password changed successfully"}
+    return {
+        "message": "Password changed successfully"
+    }
+

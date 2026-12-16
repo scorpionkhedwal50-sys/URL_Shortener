@@ -17,6 +17,13 @@ class User(Base):
     
     role = Column(String(20), nullable=False, default="user", server_default="user")
     
+    token_version = Column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0"
+    )
+    
     urls = relationship(
         "URL",
         back_populates="user"
@@ -61,7 +68,7 @@ class URL(Base):
     __table_args__ = (
         CheckConstraint(
             "clicks >= 0",
-            name = " ck_urls_clicks_nonnegative"
+            name = "ck_urls_clicks_nonnegative"
         ),
         Index("uq_urls_custom_aliaskey_lower", func.lower(custom_alias_key), unique=True),
     )
@@ -109,5 +116,13 @@ class RefreshToken(Base):
         DateTime(timezone=True),
         nullable=True
     )
+    
+    token_version = Column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0"
+    )
 
     user = relationship("User")
+    

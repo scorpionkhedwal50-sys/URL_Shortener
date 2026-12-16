@@ -18,7 +18,10 @@ def create_test_user(db_session):
 
 
 def get_headers(user):
-    token = create_access_token({"sub": str(user.id)})
+    token = create_access_token({
+    "sub": str(user.id),
+    "ver": user.token_version
+})
     return {"Authorization": f"Bearer {token}"}
 
 

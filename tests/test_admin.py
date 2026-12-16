@@ -21,7 +21,10 @@ def create_test_user(db_session, email, role="user"):
 
 def get_auth_headers(user):
     token = create_access_token(
-        data={"sub": str(user.id)}
+        data={
+            "sub": str(user.id),
+            "ver": user.token_version
+        }
     )
 
     return {

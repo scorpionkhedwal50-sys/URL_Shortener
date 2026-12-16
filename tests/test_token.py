@@ -6,7 +6,10 @@ from app.core.config import SECRET_KEY, ALGORITHM, JWT_AUDIENCE, JWT_ISSUER
 
 
 def test_create_access_token():
-    token = create_access_token({"sub": "1"})
+    token = create_access_token({
+        "sub": "1",
+        "ver": 0
+    })
 
     payload = jwt.decode(
         token,
