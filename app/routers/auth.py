@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from sqlalchemy import func
+from sqlalchemy import func, update
 from datetime import datetime, timezone
 
 from fastapi import Request
@@ -33,7 +33,7 @@ def register_user(payload: UserCreate, db: Session = Depends(get_db)):
     
     new_user = User(
         email = email,
-        hased_password = hash_password(payload.password)
+        hashed_password = hash_password(payload.password)
     )
     
     try:
@@ -90,6 +90,7 @@ def login_user(
         "token_type": "bearer"
     }
     
+
 @router.post("/refresh")
 def refresh_access_token(
     payload: RefreshTokenRequest,
@@ -109,15 +110,25 @@ def refresh_access_token(
 
     now = datetime.now(timezone.utc)
 
+    # Detect reuse of an already revoked token.
     if stored_token.revoked_at is not None:
+        db.query(RefreshToken).filter(
+            RefreshToken.user_id == stored_token.user_id,
+            RefreshToken.revoked_at.is_(None)
+        ).update(
+            {"revoked_at": now},
+            synchronize_session=False
+        )
+
+        db.commit()
+
         raise HTTPException(
             status_code=401,
-            detail="Refresh token has been revoked"
+            detail="Refresh token reuse detected. Please log in again."
         )
 
     expires_at = stored_token.expires_at
 
-    # SQLite may return a naive datetime.
     if expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=timezone.utc)
 
@@ -137,8 +148,34 @@ def refresh_access_token(
             detail="User not found"
         )
 
-    stored_token.revoked_at = now
+    # Atomically claim the refresh token.
+    result = db.execute(
+        update(RefreshToken)
+        .where(
+            RefreshToken.id == stored_token.id,
+            RefreshToken.revoked_at.is_(None)
+        )
+        .values(revoked_at=now)
+    )
 
+    # Another request already claimed this token.
+    if result.rowcount == 0:
+        db.query(RefreshToken).filter(
+            RefreshToken.user_id == stored_token.user_id,
+            RefreshToken.revoked_at.is_(None)
+        ).update(
+            {"revoked_at": now},
+            synchronize_session=False
+        )
+
+        db.commit()
+
+        raise HTTPException(
+            status_code=401,
+            detail="Refresh token reuse detected. Please log in again."
+        )
+
+    # Generate replacement tokens.
     new_refresh_token = create_refresh_token()
 
     new_record = RefreshToken(
